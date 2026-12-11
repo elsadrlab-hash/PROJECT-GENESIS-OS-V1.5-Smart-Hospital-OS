@@ -1,6 +1,7 @@
 import './style.css';
 import { demoImage, kinds, makeReport, makeWorkspace, parseRows, patients, savePage, tests } from './lab.js';
 import { imageFingerprint, readPage } from './ocr.js';
+import { preparePhoto, rotatePhoto } from './photo.js';
 import { setupPaper } from './paper-ui.js';
 import { setupSync } from './sync.js';
 
@@ -11,7 +12,8 @@ const patientOptions = [['', 'اختاري المريض'], ...patients.map(({ id
 const patientName = (id) => patients.find((patient) => patient.id === id)?.name ?? id;
 let workspace = readLocal();
 let source;
-let previewUrl;
+let prepared;
+let rotation = 0;
 let draftRows = [];
 let working = false;
 let report;
@@ -77,7 +79,7 @@ function table(target, headings, rows, empty) {
 
 function lock(active) {
   working = active;
-  for (const id of ['kind', 'reference', 'language', 'image', 'demo', 'parse', 'save', 'capture-mode']) el(id).disabled = active;
+  for (const id of ['kind', 'reference', 'language', 'image', 'camera', 'rotate-left', 'rotate-right', 'demo', 'parse', 'save', 'capture-mode']) el(id).disabled = active;
   el('read').disabled = active || !source;
 }
 
@@ -107,34 +109,57 @@ function clearRows() {
 
 el('capture-mode').addEventListener('change', updateCaptureMode);
 
-function setSource(file) {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 12 * 1024 * 1024) {
-    throw new Error('اختاري صورة JPEG أو PNG أو WebP بحجم حتى 12 ميجابايت.');
-  }
-  if (previewUrl) URL.revokeObjectURL(previewUrl);
-  source = file;
-  paper.reset();
-  previewUrl = URL.createObjectURL(file);
-  el('preview').src = previewUrl;
-  el('preview').hidden = false;
+function updatePhotoPreview() {
+  const preview = el('preview');
+  preview.width = prepared.width;
+  preview.height = prepared.height;
+  preview.getContext('2d').drawImage(prepared, 0, 0);
+  preview.hidden = false;
   el('preview-empty').hidden = true;
+  el('photo-rotation').hidden = false;
+  paper.reset();
   el('ocr-text').value = '';
   el('review').hidden = true;
   clearRows();
-  lock(false);
-  status('capture-status', 'الصورة جاهزة للقراءة.');
 }
 
-el('image').addEventListener('change', () => {
-  const file = el('image').files[0];
-  if (!file || working) return;
-  try {
-    setSource(file);
-  } catch (error) {
-    el('image').value = '';
-    status('capture-status', error.message, true);
-  }
-});
+async function setSource(file) {
+  const image = await preparePhoto(file);
+  source = file;
+  prepared = image;
+  rotation = 0;
+  updatePhotoPreview();
+  status('capture-status', 'الصورة جاهزة للقراءة. لو محتاجة، دوّريها من المعاينة.');
+}
+
+for (const id of ['image', 'camera']) {
+  el(id).addEventListener('change', async () => {
+    const file = el(id).files[0];
+    if (!file || working) return;
+    lock(true);
+    status('capture-status', 'جارٍ فتح الصورة على جهازك…');
+    try {
+      await setSource(file);
+      el(id === 'camera' ? 'image' : 'camera').value = '';
+    } catch (error) {
+      el(id).value = '';
+      const active = source ? ' الصورة السابقة لسه مفتوحة.' : '';
+      status('capture-status', error.message + active, true);
+    } finally {
+      lock(false);
+    }
+  });
+}
+
+for (const [id, direction] of [['rotate-left', -1], ['rotate-right', 1]]) {
+  el(id).addEventListener('click', () => {
+    if (working || !prepared) return;
+    prepared = rotatePhoto(prepared, direction);
+    rotation = (rotation + direction * 90 + 360) % 360;
+    updatePhotoPreview();
+    status('capture-status', 'اتعدّل اتجاه الصورة. افتحي القالب واضبطي حدود الجدول.');
+  });
+}
 
 $kind.addEventListener('change', () => {
   updateFormat();
@@ -150,11 +175,12 @@ el('demo').addEventListener('click', async () => {
   try {
     const response = await fetch(demoImage(template ? `template-${kind}` : kind));
     if (!response.ok) throw new Error('تعذّر فتح الصورة الاصطناعية.');
-    setSource(await response.blob());
+    await setSource(await response.blob());
     el('image').value = '';
+    el('camera').value = '';
     el('reference').value = `DEMO-${template ? 'PAPER-' : ''}${kind.toUpperCase()}-01`;
     if (template) {
-      await paper.open(source, kind === 'lab' ? { date: '2026-11-05', columns: 'Urea, Creatinine, pH, الاسم' } : { month: '2026-11' });
+      await paper.open(prepared, rotation, kind === 'lab' ? { date: '2026-11-05', columns: 'Urea, Creatinine, pH, الاسم' } : { month: '2026-11' });
     } else {
       el('language').value = 'eng';
     }
@@ -168,7 +194,7 @@ el('demo').addEventListener('click', async () => {
 el('read').addEventListener('click', async () => {
   if (!source || working) return;
   if (el('capture-mode').value === 'paper') {
-    await paper.open(source);
+    await paper.open(prepared, rotation);
     return;
   }
   lock(true);
@@ -179,7 +205,7 @@ el('read').addEventListener('click', async () => {
   progress.removeAttribute('value');
   status('capture-status', 'جارٍ تجهيز محرك القراءة داخل المتصفح…');
   try {
-    const result = await readPage(source, el('language').value, (event) => {
+    const result = await readPage(prepared, el('language').value, (event) => {
       if (event.status === 'recognizing text') {
         progress.value = event.progress;
         status('capture-status', 'جارٍ قراءة الصفحة…');

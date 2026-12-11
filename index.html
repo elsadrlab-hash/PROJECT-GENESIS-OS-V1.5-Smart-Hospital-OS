@@ -34,13 +34,20 @@
           <label>طريقة القراءة<select id="capture-mode"><option value="paper">قالب الورقة</option><option value="text">سطور نصية</option></select></label>
           <label id="text-language" hidden>لغة القراءة<select id="language"><option value="ara">عربي وإنجليزي</option><option value="eng">إنجليزي</option></select></label>
         </div>
-        <label class="upload">اختاري صورة أو افتحي الكاميرا<input id="image" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+        <div class="upload">
+          <label>اختاري صورة من الموبايل أو الكمبيوتر<input id="image" type="file" accept="image/*,.heic,.heif"></label>
+          <label>صوّري بالكاميرا<input id="camera" type="file" accept="image/*,.heic,.heif" capture="environment"></label>
+        </div>
         <div class="actions"><button id="read" class="primary" type="button" disabled>قراءة الصورة بـ OCR</button><button id="demo" type="button">استخدمي صفحة اصطناعية</button></div>
         <progress id="progress" max="1" hidden></progress><p id="capture-status" role="status" class="note"></p>
       </section>
       <section class="card preview" aria-labelledby="preview-title">
         <h2 id="preview-title">الصورة الأصلية</h2>
-        <div class="source-preview"><p id="preview-empty">تظهر الصفحة هنا أثناء المراجعة.</p><img id="preview" alt="صورة الصفحة المختارة" hidden></div>
+        <div class="source-preview"><p id="preview-empty">تظهر الصفحة هنا أثناء المراجعة.</p><canvas id="preview" role="img" aria-label="صورة الصفحة المختارة" hidden></canvas></div>
+        <div id="photo-rotation" class="actions" hidden>
+          <button type="button" id="rotate-left">تدوير لليسار</button>
+          <button type="button" id="rotate-right">تدوير لليمين</button>
+        </div>
       </section>
     </div>
 

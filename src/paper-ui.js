@@ -10,6 +10,7 @@ export function setupPaper({ el, status, table, kind, setBusy, save }) {
   const display = el('paper-canvas');
   const context = display.getContext('2d');
   let raw;
+  let rotation;
   let image;
   let corners = [];
   let xGuides;
@@ -112,21 +113,13 @@ export function setupPaper({ el, status, table, kind, setBusy, save }) {
     el('paper-instructions').textContent = 'الخطوط بتوضح حدود الخانات المقترحة. عدّلي حدود الصفوف أو الأعمدة لو محتاجة.';
   }
 
-  async function open(file, example) {
+  async function open(photo, quarterTurn, example) {
     reset();
     lock(true);
     el('paper-config').hidden = false;
     try {
-      const bitmap = await createImageBitmap(file);
-      try {
-        raw = document.createElement('canvas');
-        const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
-        raw.width = Math.max(1, Math.round(bitmap.width * scale));
-        raw.height = Math.max(1, Math.round(bitmap.height * scale));
-        raw.getContext('2d', { willReadFrequently: true }).drawImage(bitmap, 0, 0, raw.width, raw.height);
-      } finally {
-        bitmap.close();
-      }
+      raw = photo;
+      rotation = quarterTurn;
       el('paper-row-count').value = '3';
       el('paper-columns').value = ledgerColumns.join(', ');
       el('paper-date').value = '';
@@ -373,6 +366,7 @@ export function setupPaper({ el, status, table, kind, setBusy, save }) {
       await save({
         rows: records, pageDate,
         layout: {
+          rotation,
           corners: corners.map(({x,y}) => [x/raw.width, y/raw.height]),
           month: isLab() ? undefined : month(),
         },

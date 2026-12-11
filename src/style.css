@@ -46,8 +46,10 @@ button.primary:hover { background: #11564d; }
 .upload { border: 1px dashed #78a99d; background: #f3f8f6; border-radius: 12px; padding: 13px; margin-block-start: 15px; }
 .upload input { border: 0; padding: 2px; background: transparent; }
 progress { margin-block-start: 9px; inline-size: 100%; accent-color: var(--accent); }
-.source-preview { min-height: 235px; height: calc(100% - 45px); display: grid; place-items: center; background: #f1f5f3; border-radius: 10px; padding: 12px; color: var(--muted); text-align: center; }
-.source-preview img { width: 100%; max-height: 430px; object-fit: contain; }
+.source-preview { min-height: 200px; display: grid; place-items: center; background: #f1f5f3; border-radius: 10px; padding: 12px; color: var(--muted); text-align: center; }
+.source-preview canvas { display: block; max-width: 100%; max-height: 400px; width: auto; height: auto; }
+.upload { display: grid; gap: 12px; }
+.upload input[type="file"] { max-width: 100%; }
 .table-scroll { overflow-x: auto; margin-block: 10px; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th, td { padding: 9px; text-align: start; border-bottom: 1px solid var(--border); vertical-align: top; }
