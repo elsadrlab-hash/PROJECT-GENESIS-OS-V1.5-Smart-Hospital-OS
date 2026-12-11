@@ -5,6 +5,7 @@ export const patients = [
 ];
 
 export const tests = ['CBC', 'Creatinine', 'Urea', 'Na', 'K', 'Ca', 'ABG', 'AST', 'ALT', 'Glucose', 'Ferritin', 'Troponin', 'CK-MB', 'D-dimer', 'FT3', 'FT4', 'TSH'];
+export const panelComponents = ['pH', 'PO2', 'PCO2', 'HCO3', 'O2'];
 export const kinds = { lab: 'دفتر التحاليل', initiative: 'كشف المبادرة', committee: 'كشف اللجنة' };
 export const makeWorkspace = () => ({ version: 1, pages: [] });
 
@@ -31,6 +32,11 @@ function fold(value) {
     .replace(/[أإآ]/g, 'ا').replace(/\s+/g, ' ').trim();
 }
 
+export function proposedPatient(value) {
+  const normalized = fold(value).toUpperCase();
+  return patients.find(({ id, name }) => id === normalized || fold(name) === fold(value))?.id ?? '';
+}
+
 export function parseRows(text, kind) {
   const lines = text.split(/\r?\n/).map((line, index) => ({ source: line.trim(), line: index + 1 }));
   return lines.filter(({ source }) => source).map(({ source, line }) => {
@@ -54,6 +60,10 @@ export function validatePage(workspace, page) {
   if (!Object.hasOwn(kinds, page.kind) || !/^[A-Z0-9_-]{2,32}$/.test(page.reference)) {
     throw new Error('اكتبي رمز صفحة من 2 إلى 32 حرفًا أو رقمًا إنجليزيًا.');
   }
+  if (page.layout && page.kind === 'lab'
+      && (!page.pageDate || normalizeDate(page.pageDate) !== page.pageDate || page.rows.some((row) => row.start !== page.pageDate))) {
+    throw new Error('أكدي تاريخ الإجراء المشترك لكل صفوف الصفحة.');
+  }
   const previous = workspace.pages.find((saved) => saved.kind === page.kind && saved.reference === page.reference);
   if (workspace.pages.some((saved) => saved.id !== previous?.id && saved.fingerprints.includes(page.fingerprint))) {
     throw new Error('الصورة سبق اعتمادها تحت مرجع آخر. افتحي مرجع الصفحة الأصلي.');
@@ -63,7 +73,7 @@ export function validatePage(workspace, page) {
   }
   for (const row of page.rows.filter((item) => item.status === 'accepted')) {
     const validPatient = patients.some((item) => item.id === row.patientId);
-    const validFields = page.kind === 'lab' ? tests.includes(row.test) : normalizeDate(row.end) === row.end && row.end >= row.start;
+    const validFields = page.kind === 'lab' ? tests.includes(row.test) || (page.layout && row.panelPending && panelComponents.includes(row.test)) : normalizeDate(row.end) === row.end && row.end >= row.start;
     if (!validPatient || !row.start || normalizeDate(row.start) !== row.start || !validFields) {
       throw new Error(`راجعي المريض والحقول المطلوبة في السطر ${row.line}.`);
     }
@@ -77,13 +87,13 @@ export function savePage(workspace, draft, revisionApproved) {
   const id = previous?.id ?? crypto.randomUUID();
   const history = [...(previous?.history ?? [])];
   if (previous) {
-    history.push({ revision: previous.revision, reviewedAt: previous.reviewedAt, rows: previous.rows });
+    history.push({ revision: previous.revision, reviewedAt: previous.reviewedAt, rows: previous.rows, pageDate: previous.pageDate, layout: previous.layout });
   }
   const page = {
     id, kind: draft.kind, reference: draft.reference, rows: draft.rows,
     fingerprints: [...new Set([...(previous?.fingerprints ?? []), draft.fingerprint])],
     revision: (previous?.revision ?? 0) + 1,
-    reviewedAt: new Date().toISOString(), history,
+    reviewedAt: new Date().toISOString(), history, pageDate: draft.pageDate, layout: draft.layout,
   };
   const pages = previous ? workspace.pages.map((saved) => saved.id === id ? page : saved) : [...workspace.pages, page];
   return { version: 1, pages };
@@ -100,6 +110,7 @@ export function makeReport(workspace, month) {
   const periods = records.filter((row) => row.kind !== 'lab');
   const totals = new Map();
   const held = [];
+  const pendingPanels = [];
   let outside = 0;
 
   const visiblePeriods = periods.filter((period) => !month || (period.start.slice(0, 7) <= month && period.end.slice(0, 7) >= month));
@@ -107,6 +118,10 @@ export function makeReport(workspace, month) {
   const byId = new Map(summaries.map((period) => [period.id, period]));
 
   for (const event of records.filter((row) => row.kind === 'lab' && (!month || row.start.slice(0, 7) === month))) {
+    if (event.panelPending) {
+      pendingPanels.push(event);
+      continue;
+    }
     const matches = visiblePeriods.filter((period) => period.patientId === event.patientId
       && event.start >= period.start && event.start <= period.end);
     if (!matches.length) {
@@ -121,7 +136,7 @@ export function makeReport(workspace, month) {
     counts.set(event.test, (counts.get(event.test) ?? 0) + 1);
     totals.set(event.test, (totals.get(event.test) ?? 0) + 1);
   }
-  return { summaries, totals, held, outside };
+  return { summaries, totals, held, outside, pendingPanels };
 }
 
 export function demoImage(kind) {

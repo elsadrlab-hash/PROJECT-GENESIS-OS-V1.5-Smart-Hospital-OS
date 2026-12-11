@@ -31,7 +31,8 @@
         <div class="fields">
           <label>نوع المستند<select id="kind"><option value="lab">دفتر التحاليل</option><option value="initiative">كشف المبادرة</option><option value="committee">كشف اللجنة</option></select></label>
           <label>رمز الصفحة<input id="reference" dir="ltr" maxlength="32" placeholder="LAB-001" autocomplete="off"></label>
-          <label>لغة القراءة<select id="language"><option value="ara">عربي وإنجليزي</option><option value="eng">إنجليزي</option></select></label>
+          <label>طريقة القراءة<select id="capture-mode"><option value="paper">قالب الورقة</option><option value="text">سطور نصية</option></select></label>
+          <label id="text-language" hidden>لغة القراءة<select id="language"><option value="ara">عربي وإنجليزي</option><option value="eng">إنجليزي</option></select></label>
         </div>
         <label class="upload">اختاري صورة أو افتحي الكاميرا<input id="image" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
         <div class="actions"><button id="read" class="primary" type="button" disabled>قراءة الصورة بـ OCR</button><button id="demo" type="button">استخدمي صفحة اصطناعية</button></div>
@@ -42,6 +43,49 @@
         <div class="source-preview"><p id="preview-empty">تظهر الصفحة هنا أثناء المراجعة.</p><img id="preview" alt="صورة الصفحة المختارة" hidden></div>
       </section>
     </div>
+
+    <section id="paper-config" class="card review" aria-labelledby="paper-title" hidden>
+      <h2 id="paper-title">ضبط قالب الورقة</h2>
+      <div class="fields">
+        <label>عدد صفوف البيانات<input id="paper-row-count" type="number" min="1" max="40" value="3"></label>
+        <label id="paper-date-field">تاريخ إجراء التحاليل للصفحة<input id="paper-date" type="date" dir="ltr"></label>
+        <label id="paper-month-field" hidden>شهر وسنة الكشف<input id="paper-month" type="month" dir="ltr"></label>
+      </div>
+      <label id="paper-date-confirm-label" class="check"><input id="paper-date-confirm" type="checkbox"> تأكيد تاريخ الإجراء من الصفحة الأصلية</label>
+      <div id="paper-columns-field">
+        <label>ترتيب الأعمدة من اليسار إلى اليمين
+          <textarea id="paper-columns" rows="2" dir="ltr" spellcheck="false"></textarea>
+        </label>
+        <p class="note">اكتبي «تجاهل» للعمود غير المطلوب. اختاري منطقة تبدأ من أول عمود في القائمة وتنتهي عند آخر عمود فيها.</p>
+      </div>
+      <p id="paper-instructions" class="note">حددي أركان صفوف البيانات من غير العناوين.</p>
+      <div class="paper-preview"><canvas id="paper-canvas" aria-label="صورة القالب وأدلة الصفوف والأعمدة"></canvas></div>
+      <div class="actions">
+        <button id="paper-reset" type="button">تحديد الأركان من جديد</button>
+        <button id="paper-full" type="button">استخدام الصورة كاملة</button>
+        <button id="paper-date-ocr" type="button">تحديد تاريخ الصفحة في الصورة الأصلية</button>
+        <button id="paper-rows" type="button" disabled>ضبط حدود الصفوف</button>
+        <button id="paper-cols" type="button" disabled>ضبط حدود الأعمدة</button>
+        <button id="paper-scan" type="button" class="primary" disabled>قراءة الخانات</button>
+      </div>
+      <progress id="paper-progress" max="1" hidden></progress>
+      <p id="paper-status" class="note" role="status"></p>
+    </section>
+
+    <section id="paper-review" class="card review" aria-labelledby="paper-review-title" hidden>
+      <h2 id="paper-review-title">مراجعة الخانات</h2>
+      <p class="note">راجعي كل صف بجانب الصورة، وصحّحي الخانات اللي محتاجة تعديل. يظهر النص المستخرج تحت الخانة عند توفره.</p>
+      <div class="paper-review-layout">
+        <div id="paper-editor" class="table-scroll" tabindex="0"></div>
+        <aside class="paper-cell-preview">
+          <p id="paper-cell-label" class="note">الخانة من الصورة</p>
+          <canvas id="paper-cell-image" aria-label="صورة الخانة المحددة"></canvas>
+        </aside>
+      </div>
+      <label class="check"><input id="paper-revision" type="checkbox"> اعتماد تصحيح الصفحة الموجودة بنفس الرمز</label>
+      <div class="actions"><button id="paper-save" type="button" class="primary">حفظ الصفوف المراجعة</button></div>
+      <p id="paper-review-status" class="note" role="status"></p>
+    </section>
 
     <section id="review" class="card review" aria-labelledby="review-title" hidden>
       <h2 id="review-title">مراجعة النص والصفوف</h2>

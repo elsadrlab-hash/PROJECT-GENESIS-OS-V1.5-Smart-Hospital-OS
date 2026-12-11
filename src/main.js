@@ -1,6 +1,7 @@
 import './style.css';
 import { demoImage, kinds, makeReport, makeWorkspace, parseRows, patients, savePage, tests } from './lab.js';
 import { imageFingerprint, readPage } from './ocr.js';
+import { setupPaper } from './paper-ui.js';
 import { setupSync } from './sync.js';
 
 const el = (id) => document.getElementById(id);
@@ -15,6 +16,7 @@ let draftRows = [];
 let working = false;
 let report;
 let conflictingHeading = false;
+const paper = setupPaper({ el, status, table, kind: () => $kind.value, setBusy: lock, save: commitReview });
 
 function node(tag, text) {
   const element = document.createElement(tag);
@@ -75,8 +77,17 @@ function table(target, headings, rows, empty) {
 
 function lock(active) {
   working = active;
-  for (const id of ['kind', 'reference', 'language', 'image', 'demo', 'parse', 'save']) el(id).disabled = active;
+  for (const id of ['kind', 'reference', 'language', 'image', 'demo', 'parse', 'save', 'capture-mode']) el(id).disabled = active;
   el('read').disabled = active || !source;
+}
+
+function updateCaptureMode() {
+  const template = el('capture-mode').value === 'paper';
+  el('text-language').hidden = template;
+  el('read').textContent = template ? 'ضبط قالب الصورة' : 'قراءة الصورة بـ OCR';
+  el('review').hidden = true;
+  clearRows();
+  paper.reset();
 }
 
 function updateFormat() {
@@ -94,12 +105,15 @@ function clearRows() {
   status('review-status', '');
 }
 
+el('capture-mode').addEventListener('change', updateCaptureMode);
+
 function setSource(file) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 12 * 1024 * 1024) {
     throw new Error('اختاري صورة JPEG أو PNG أو WebP بحجم حتى 12 ميجابايت.');
   }
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   source = file;
+  paper.reset();
   previewUrl = URL.createObjectURL(file);
   el('preview').src = previewUrl;
   el('preview').hidden = false;
@@ -125,19 +139,25 @@ el('image').addEventListener('change', () => {
 $kind.addEventListener('change', () => {
   updateFormat();
   clearRows();
+  paper.reset();
 });
 
 el('demo').addEventListener('click', async () => {
   if (working) return;
   lock(true);
   const kind = $kind.value;
+  const template = el('capture-mode').value === 'paper';
   try {
-    const response = await fetch(demoImage(kind));
+    const response = await fetch(demoImage(template ? `template-${kind}` : kind));
     if (!response.ok) throw new Error('تعذّر فتح الصورة الاصطناعية.');
     setSource(await response.blob());
     el('image').value = '';
-    el('reference').value = `DEMO-${kind.toUpperCase()}-01`;
-    el('language').value = 'eng';
+    el('reference').value = `DEMO-${template ? 'PAPER-' : ''}${kind.toUpperCase()}-01`;
+    if (template) {
+      await paper.open(source, kind === 'lab' ? { date: '2026-11-05', columns: 'Urea, Creatinine, pH, الاسم' } : { month: '2026-11' });
+    } else {
+      el('language').value = 'eng';
+    }
   } catch (error) {
     status('capture-status', error.message, true);
   } finally {
@@ -147,6 +167,10 @@ el('demo').addEventListener('click', async () => {
 
 el('read').addEventListener('click', async () => {
   if (!source || working) return;
+  if (el('capture-mode').value === 'paper') {
+    await paper.open(source);
+    return;
+  }
   lock(true);
   clearRows();
   el('review').hidden = true;
@@ -244,6 +268,13 @@ function renderReview() {
 
 el('parse').addEventListener('click', renderReview);
 el('ocr-text').addEventListener('input', clearRows);
+async function commitReview(review, revision) {
+  const reference = el('reference').value.trim().toUpperCase();
+  const draft = { ...review, kind: $kind.value, reference, fingerprint: await imageFingerprint(source) };
+  setWorkspace(savePage(workspace, draft, revision));
+  return reference;
+}
+
 el('save').addEventListener('click', async () => {
   if (!source || working) return;
   if (conflictingHeading) {
@@ -251,13 +282,10 @@ el('save').addEventListener('click', async () => {
     return;
   }
   lock(true);
-  const draft = { kind: $kind.value, reference: el('reference').value.trim().toUpperCase(), rows: structuredClone(draftRows) };
-  const revision = el('revision').checked;
   try {
-    draft.fingerprint = await imageFingerprint(source);
-    setWorkspace(savePage(workspace, draft, revision));
+    const reference = await commitReview({ rows: structuredClone(draftRows) }, el('revision').checked);
     el('revision').checked = false;
-    status('review-status', `اتحفظت الصفحة ${draft.reference}. الإحصائيات اتحدّثت.`);
+    status('review-status', `اتحفظت الصفحة ${reference}. الإحصائيات اتحدّثت.`);
   } catch (error) {
     status('review-status', error.message, true);
   } finally {
@@ -266,8 +294,8 @@ el('save').addEventListener('click', async () => {
 });
 
 function renderLedger() {
-  table('ledger', ['رمز الصفحة', 'النوع', 'الصفوف المعتمدة', 'الإصدار'], workspace.pages.map((page) => [
-    page.reference, kinds[page.kind], page.rows.filter((row) => row.status === 'accepted').length, page.revision,
+  table('ledger', ['رمز الصفحة', 'النوع', 'تاريخ الإجراء', 'السجلات المعتمدة', 'الإصدار'], workspace.pages.map((page) => [
+    page.reference, kinds[page.kind], page.pageDate ?? '—', page.rows.filter((row) => row.status === 'accepted').length, page.revision,
   ]), 'الصفحات تظهر هنا بعد مراجعتها وحفظها.');
 }
 
@@ -276,7 +304,7 @@ function renderReport() {
   el('month-field').hidden = !byMonth;
   if (byMonth && !el('month').value) {
     el('month').setCustomValidity('اختاري شهر التقرير.');
-    report = { summaries: [], totals: new Map(), held: [], outside: 0 };
+    report = { summaries: [], totals: new Map(), held: [], outside: 0, pendingPanels: [] };
   } else {
     el('month').setCustomValidity('');
     report = makeReport(workspace, byMonth ? el('month').value : '');
@@ -307,6 +335,7 @@ function renderReport() {
   table('held', ['المريض', 'تاريخ الإجراء', 'التحليل', 'الصفحة', 'الكشوف المتداخلة'],
     report.held.map((event) => [patientName(event.patientId), event.start, event.test, event.reference, event.periods.join('، ')]),
     'لا توجد تحاليل معلقة بسبب تداخل الفترات.');
+  if (report.pendingPanels.length) el('held').append(node('p', `مكوّنات ABG خارج الإجمالي لحين اعتماد قاعدة العدّ: ${report.pendingPanels.length.toLocaleString('ar-EG')}`));
   if (report.outside) el('held').append(node('p', `إجراءات خارج الفترات المسجلة: ${report.outside.toLocaleString('ar-EG')}`));
 }
 
@@ -346,6 +375,7 @@ for (const button of document.querySelectorAll('[data-view]')) {
 }
 
 updateFormat();
+updateCaptureMode();
 renderLedger();
 renderReport();
 setupSync({ el, status, getWorkspace: () => workspace, setWorkspace });
