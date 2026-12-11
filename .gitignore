@@ -1,0 +1,12 @@
+node_modules/
+dist/
+public/ocr/
+.env
+.env.*
+!.env.example
+.supabase/
+supabase/.temp/
+
+.cloudflare/
+.wrangler/
+.dev.vars*

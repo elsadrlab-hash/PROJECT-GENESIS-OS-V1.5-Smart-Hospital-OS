@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#133f48">
+  <title>المعمل والإحصائيات | Smart Hospital OS</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.png">
+  <script type="module" src="/src/main.js"></script>
+</head>
+<body>
+<header class="masthead"><div class="top wrap">
+  <a class="brand" href="./">Smart Hospital <span>OS</span></a>
+  <nav aria-label="أقسام المعمل">
+    <button data-view="capture" type="button" aria-current="page">الدفاتر والكشوف</button>
+    <button data-view="report" type="button">الإحصائيات</button>
+  </nav>
+  <span class="env">بيانات اصطناعية</span>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <div><p class="eyebrow">المعمل والإحصائيات</p><h1 id="title">تصوير الدفاتر والكشوف</h1><p id="subtitle">صوّري صفحة كاملة، ثم راجعي المريض والتاريخ والتحليل قبل الحفظ.</p></div>
+    <div id="storage-status" class="storage">حفظ على هذا الجهاز</div>
+  </div>
+
+  <section id="capture">
+    <div class="layout">
+      <section class="card intake" aria-labelledby="intake-title">
+        <h2 id="intake-title">مصدر الصفحة</h2>
+        <div class="fields">
+          <label>نوع المستند<select id="kind"><option value="lab">دفتر التحاليل</option><option value="initiative">كشف المبادرة</option><option value="committee">كشف اللجنة</option></select></label>
+          <label>رمز الصفحة<input id="reference" dir="ltr" maxlength="32" placeholder="LAB-001" autocomplete="off"></label>
+          <label>لغة القراءة<select id="language"><option value="ara">عربي وإنجليزي</option><option value="eng">إنجليزي</option></select></label>
+        </div>
+        <label class="upload">اختاري صورة أو افتحي الكاميرا<input id="image" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+        <div class="actions"><button id="read" class="primary" type="button" disabled>قراءة الصورة بـ OCR</button><button id="demo" type="button">استخدمي صفحة اصطناعية</button></div>
+        <progress id="progress" max="1" hidden></progress><p id="capture-status" role="status" class="note"></p>
+      </section>
+      <section class="card preview" aria-labelledby="preview-title">
+        <h2 id="preview-title">الصورة الأصلية</h2>
+        <div class="source-preview"><p id="preview-empty">تظهر الصفحة هنا أثناء المراجعة.</p><img id="preview" alt="صورة الصفحة المختارة" hidden></div>
+      </section>
+    </div>
+
+    <section id="review" class="card review" aria-labelledby="review-title" hidden>
+      <h2 id="review-title">مراجعة النص والصفوف</h2>
+      <p id="format-help" class="note"></p>
+      <label>النص المستخرج أو المصحّح<textarea id="ocr-text" rows="5" dir="auto" spellcheck="false"></textarea></label>
+      <div class="actions"><button id="parse" type="button">تحويل النص إلى صفوف</button></div>
+      <div id="row-editor" class="table-scroll"></div>
+      <div id="approval-controls" hidden>
+        <p class="note">اختاري المريض من السجل الاصطناعي بعد مطابقة الصورة، وحددي اعتماد أو استبعاد كل سطر.</p>
+        <label class="check"><input id="revision" type="checkbox"> اعتماد تصحيح الصفحة الموجودة بنفس الرمز</label>
+        <div class="actions"><button id="save" class="primary" type="button">حفظ الصفوف المراجعة</button></div>
+      </div>
+      <p id="review-status" role="status" class="note"></p>
+    </section>
+
+    <section class="card ledger" aria-labelledby="ledger-title">
+      <h2 id="ledger-title">الصفحات المراجعة</h2><div id="ledger"></div>
+    </section>
+  </section>
+
+  <section id="report" hidden>
+    <div class="card report-controls">
+      <label>الفترة<select id="period-mode"><option value="full">كامل فترة كل مريض</option><option value="month">تقاطع الفترة مع شهر التقرير</option></select></label>
+      <label id="month-field" hidden>شهر التقرير<input id="month" type="month" value="2026-11"></label>
+      <div class="actions"><button id="download" type="button">تنزيل CSV</button><button id="print" type="button">طباعة</button></div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <section class="card"><h2>التحاليل لكل مريض خلال فترته</h2><div class="table-scroll" id="report-table"></div></section>
+    <section class="card ledger"><h2>الإجمالي حسب نوع التحليل</h2><div class="table-scroll" id="totals-table"></div></section>
+    <section class="card ledger"><h2>الإجراءات التي تحتاج مراجعة</h2><div id="held"></div></section>
+  </section>
+
+  <details id="sync" class="card sync">
+    <summary>حفظ اختياري في Supabase</summary>
+    <p id="sync-status" role="status" class="note"></p>
+    <div id="account-controls" hidden>
+      <form id="signin" class="fields">
+        <label>البريد الإلكتروني<input id="email" type="email" autocomplete="username" required dir="ltr"></label>
+        <label>كلمة المرور<input id="password" type="password" autocomplete="current-password" required dir="ltr"></label>
+        <button type="submit">تسجيل الدخول</button>
+      </form>
+      <div id="account-actions" class="actions" hidden><button id="pull" type="button">استرجاع السجل المحفوظ</button><button id="push" type="button">حفظ السجل في Supabase</button><button id="signout" type="button">تسجيل الخروج</button></div>
+    </div>
+  </details>
+</main>
+</body>
+</html>
