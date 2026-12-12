@@ -14,6 +14,9 @@ let workspace = readLocal();
 let source;
 let prepared;
 let rotation = 0;
+let textRegion;
+let regionStart;
+let selectingRegion = false;
 let draftRows = [];
 let working = false;
 let report;
@@ -79,13 +82,16 @@ function table(target, headings, rows, empty) {
 
 function lock(active) {
   working = active;
-  for (const id of ['kind', 'reference', 'language', 'image', 'camera', 'rotate-left', 'rotate-right', 'demo', 'parse', 'save', 'capture-mode']) el(id).disabled = active;
-  el('read').disabled = active || !source;
+  for (const id of ['kind', 'reference', 'language', 'image', 'camera', 'rotate-left', 'rotate-right', 'select-text-region', 'reset-text-region', 'demo', 'parse', 'save', 'capture-mode']) el(id).disabled = active;
+  el('read').disabled = active || !source || selectingRegion;
 }
 
 function updateCaptureMode() {
   const template = el('capture-mode').value === 'paper';
   el('text-language').hidden = template;
+  el('select-text-region').hidden = template;
+  el('reset-text-region').hidden = true;
+  if (prepared) resetTextRegion();
   el('read').textContent = template ? 'ضبط قالب الصورة' : 'قراءة الصورة بـ OCR';
   el('review').hidden = true;
   clearRows();
@@ -109,18 +115,99 @@ function clearRows() {
 
 el('capture-mode').addEventListener('change', updateCaptureMode);
 
-function updatePhotoPreview() {
+function drawPhotoPreview() {
   const preview = el('preview');
   preview.width = prepared.width;
   preview.height = prepared.height;
-  preview.getContext('2d').drawImage(prepared, 0, 0);
+  const ctx = preview.getContext('2d');
+  ctx.drawImage(prepared, 0, 0);
+  if (textRegion) {
+    const {x,y,width,height} = textRegion;
+    ctx.fillStyle = 'rgba(14,36,45,.4)';
+    ctx.beginPath();
+    ctx.rect(0, 0, preview.width, preview.height);
+    ctx.rect(x, y, width, height);
+    ctx.fill('evenodd');
+    ctx.strokeStyle = '#22a48a';
+    ctx.lineWidth = Math.max(3, preview.width / 220);
+    ctx.strokeRect(x, y, width, height);
+  }
   preview.hidden = false;
   el('preview-empty').hidden = true;
   el('photo-rotation').hidden = false;
+}
+
+function resetTextRegion() {
+  selectingRegion = false;
+  regionStart = undefined;
+  textRegion = undefined;
+  el('reset-text-region').hidden = true;
+  el('preview').classList.remove('select-region');
+  drawPhotoPreview();
+  lock(working);
+}
+
+function updatePhotoPreview() {
+  resetTextRegion();
   paper.reset();
   el('ocr-text').value = '';
   el('review').hidden = true;
   clearRows();
+}
+
+el('select-text-region').addEventListener('click', () => {
+  if (!prepared || working) return;
+  resetTextRegion();
+  selectingRegion = true;
+  el('preview').classList.add('select-region');
+  lock(false);
+  status('capture-status', 'المسي ركنين متقابلين حوالين الكلام المطلوب من الورقة.');
+});
+
+el('reset-text-region').addEventListener('click', () => {
+  resetTextRegion();
+  clearRows();
+  el('review').hidden = true;
+  status('capture-status', 'الصورة كاملة جاهزة للقراءة.');
+});
+
+el('preview').addEventListener('click', (event) => {
+  if (!selectingRegion || working) return;
+  const preview = el('preview');
+  const bounds = preview.getBoundingClientRect();
+  const point = [(event.clientX - bounds.left) * prepared.width / bounds.width,
+    (event.clientY - bounds.top) * prepared.height / bounds.height];
+  if (!regionStart) {
+    regionStart = point;
+    status('capture-status', 'المسي الركن المقابل لتحديد مساحة القراءة.');
+    return;
+  }
+  const width = Math.round(Math.abs(point[0] - regionStart[0]));
+  const height = Math.round(Math.abs(point[1] - regionStart[1]));
+  if (width < 8 || height < 8) {
+    regionStart = undefined;
+    status('capture-status', 'اختاري مساحة أكبر حوالين الكلام.', true);
+    return;
+  }
+  textRegion = { x: Math.round(Math.min(point[0], regionStart[0])), y: Math.round(Math.min(point[1], regionStart[1])), width, height };
+  selectingRegion = false;
+  el('preview').classList.remove('select-region');
+  el('reset-text-region').hidden = false;
+  el('review').hidden = true;
+  clearRows();
+  drawPhotoPreview();
+  lock(false);
+  status('capture-status', 'تم تحديد الكلام المطلوب. اضغطي «قراءة الصورة».');
+});
+
+function textImage() {
+  if (!textRegion) return prepared;
+  const {x,y,width,height} = textRegion;
+  const cropped = document.createElement('canvas');
+  cropped.width = width;
+  cropped.height = height;
+  cropped.getContext('2d').drawImage(prepared, x, y, width, height, 0, 0, width, height);
+  return cropped;
 }
 
 async function setSource(file) {
@@ -205,7 +292,7 @@ el('read').addEventListener('click', async () => {
   progress.removeAttribute('value');
   status('capture-status', 'جارٍ تجهيز محرك القراءة داخل المتصفح…');
   try {
-    const result = await readPage(prepared, el('language').value, (event) => {
+    const result = await readPage(textImage(), el('language').value, (event) => {
       if (event.status === 'recognizing text') {
         progress.value = event.progress;
         status('capture-status', 'جارٍ قراءة الصفحة…');

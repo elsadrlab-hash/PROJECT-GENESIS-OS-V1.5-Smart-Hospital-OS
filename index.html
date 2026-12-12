@@ -32,7 +32,7 @@
           <label>نوع المستند<select id="kind"><option value="lab">دفتر التحاليل</option><option value="initiative">كشف المبادرة</option><option value="committee">كشف اللجنة</option></select></label>
           <label>رمز الصفحة<input id="reference" dir="ltr" maxlength="32" placeholder="LAB-001" autocomplete="off"></label>
           <label>طريقة القراءة<select id="capture-mode"><option value="paper">قالب الورقة</option><option value="text">سطور نصية</option></select></label>
-          <label id="text-language" hidden>لغة القراءة<select id="language"><option value="ara">عربي وإنجليزي</option><option value="eng">إنجليزي</option></select></label>
+          <label id="text-language" hidden>لغة القراءة<select id="language"><option value="mixed">عربي وإنجليزي</option><option value="ara">عربي</option><option value="eng">إنجليزي</option></select></label>
         </div>
         <div class="upload">
           <label>اختاري صورة من الموبايل أو الكمبيوتر<input id="image" type="file" accept="image/*,.heic,.heif"></label>
@@ -47,6 +47,8 @@
         <div id="photo-rotation" class="actions" hidden>
           <button type="button" id="rotate-left">تدوير لليسار</button>
           <button type="button" id="rotate-right">تدوير لليمين</button>
+          <button type="button" id="select-text-region" hidden>تحديد الكلام في الورقة</button>
+          <button type="button" id="reset-text-region" hidden>قراءة الصورة كاملة</button>
         </div>
       </section>
     </div>

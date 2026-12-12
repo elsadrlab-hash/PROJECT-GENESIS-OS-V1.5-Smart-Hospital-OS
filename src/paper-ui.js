@@ -1,6 +1,6 @@
 import { patients } from './lab.js';
 import { cohortColumns, cropCell, defaultGuides, gridCells, ledgerColumns, paperDate, parseColumns, rectify, reviewRows, toRecords } from './paper.js';
-import { readPage, readPaperGrid } from './ocr.js';
+import { readPaperDate, readPaperGrid } from './ocr.js';
 
 const cornerLabels = ['أعلى يسار', 'أعلى يمين', 'أسفل يمين', 'أسفل يسار'];
 const cornerOrder = 'أعلى يسار، أعلى يمين، أسفل يمين، أسفل يسار';
@@ -200,8 +200,8 @@ export function setupPaper({ el, status, table, kind, setBusy, save }) {
     crop.getContext('2d').drawImage(raw, dateTop.x, dateTop.y, width, height, 0, 0, crop.width, crop.height);
     lock(true);
     try {
-      const result = await readPage(crop, 'ara');
-      const date = paperDate(result.text.trim(), midpointToDate(referenceDate()));
+      const month = midpointToDate(referenceDate());
+      const date = paperDate(await readPaperDate(crop, month), month);
       if (date) el('paper-date').value = date;
       setNote(date ? 'راجعي التاريخ المقروء وأكديه.' : 'أدخلي تاريخ الإجراء من الورقة.');
       el('paper-date-confirm').checked = false;
@@ -343,7 +343,7 @@ export function setupPaper({ el, status, table, kind, setBusy, save }) {
       const output = await readPaperGrid(image, cells, (done, count) => {
         progress.value = done / count;
         setNote(`تمت مراجعة ${done} من ${count} خانة آليًا.`);
-      });
+      }, month());
       rows = reviewRows(output, rowCount(), kind(), month());
       renderReview(columns);
       setNote('انتهت القراءة. راجعي الصفوف قبل الحفظ.');

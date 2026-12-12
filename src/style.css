@@ -112,3 +112,4 @@ summary { cursor: pointer; font-weight: 650; }
   .paper-review-layout { grid-template-columns: minmax(0, 1fr); }
   .paper-cell-preview { grid-row: 1; }
 }
+.source-preview canvas.select-region { cursor: crosshair; touch-action: manipulation; }

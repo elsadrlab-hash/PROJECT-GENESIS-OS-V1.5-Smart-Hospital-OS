@@ -109,13 +109,14 @@ export function hasInk(canvas) {
 }
 
 function digits(value) {
-  return value.replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) % 16)).trim();
+  return value.replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) % 16)).replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
 }
 
 export function paperDate(value, month) {
-  const full = normalizeDate(value);
+  const normalized = digits(value).replace(/\s*([/.-])\s*/g, '$1');
+  const full = normalizeDate(normalized);
   if (full) return full;
-  const partial = digits(value).match(/^(\d{1,2})\s*[-/.]\s*(\d{1,2})$/);
+  const partial = normalized.match(/^(\d{1,2})\s*[-/.]\s*(\d{1,2})$/);
   if (!partial || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return '';
   const [year, anchor] = month.split('-').map(Number);
   const [, day, monthNumber] = partial.map(Number);
@@ -136,10 +137,11 @@ export function reviewRows(cells, rowCount, kind, month) {
   }));
   for (const cell of cells) {
     const row = byRow[cell.row - 1];
-    row.cells.push({ ...cell, value: paperValue(cell.text) || (cell.ink ? '؟' : '') });
+    const candidate = cell.candidate ?? cell.text;
+    row.cells.push({ ...cell, value: paperValue(candidate) || (cell.ink ? '؟' : '') });
     if (cell.column === 'الاسم') row.patientId = proposedPatient(cell.text);
-    if (kind !== 'lab' && cell.column === 'الدخول') row.start = paperDate(cell.text, month);
-    if (kind !== 'lab' && cell.column === 'الخروج') row.end = paperDate(cell.text, month);
+    if (kind !== 'lab' && cell.column === 'الدخول') row.start = paperDate(candidate, month);
+    if (kind !== 'lab' && cell.column === 'الخروج') row.end = paperDate(candidate, month);
   }
   return byRow;
 }
